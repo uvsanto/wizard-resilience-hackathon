@@ -731,6 +731,52 @@ AWS Organizations
  ├─ Production Account
  └─ DR Account
 
+Premissa de Produção
+
+• S3 Gateway Endpoint (caso workloads estejam em VPC)
+• DynamoDB Gateway Endpoint
+• SQS Interface Endpoint
+• Secrets Manager Interface Endpoint
+• CloudWatch Logs Interface Endpoint
+• Todos opcionais e utilizados apenas quando workloads
+  executam em sub-redes privadas.
+
+Alta Disponibilidade
+Alta Disponibilidade (HA) → evitar indisponibilidade.
+Disaster Recovery (DR) → recuperar após indisponibilidade.
+
+Alta Disponibilidade (HA)
+
+• CloudFront distribuído globalmente através de Edge Locations.
+• Origin Group configurado com failover automático entre regiões.
+• Amazon S3 projetado para alta durabilidade e disponibilidade.
+• Amazon API Gateway operando de forma regional e gerenciada.
+• Amazon SQS desacoplando produtores e consumidores.
+• AWS Lambda escalando automaticamente para múltiplas execuções concorrentes.
+• Amazon DynamoDB distribuído e altamente disponível na região.
+• Eliminação de pontos únicos de falha (Single Point of Failure).
+
+Alta Disponibilidade: A solução foi projetada para minimizar interrupções operacionais por meio de componentes gerenciados e distribuídos da AWS. O uso de CloudFront com Origin Group, replicação de conteúdo em múltiplas regiões, processamento desacoplado com SQS e computação serverless via Lambda reduz pontos únicos de falha e permite escalabilidade automática diante de variações de carga.
+
+Disaster Recovery: Em cenários de falha regional ou perda de dados, mecanismos como replicação multi-região no Amazon S3, failover automático e recuperação do DynamoDB via Point-in-Time Recovery (PITR) suportam os objetivos definidos de RTO e RPO, validados em ambiente de testes.
+
+Importante:
+
+Alta Disponibilidade não substitui Disaster Recovery.
+
+A arquitetura implementa ambos os conceitos:
+
+HA:
+• Tolerância a falhas
+• Continuidade do serviço
+• Escalabilidade automática
+
+DR:
+• Recuperação após desastre
+• Recuperação de dados
+• Failover regional
+• Atendimento aos objetivos de RTO e RPO
+
 
 
 Bash
