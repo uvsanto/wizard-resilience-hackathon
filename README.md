@@ -218,7 +218,7 @@ Logs e saídas das validações estão organizados por fase em [`evidence/`](evi
 **Pré-requisitos:** Docker, Terraform ≥ 1.5, AWS CLI, Python 3.12.
 
 ```bash
-git clone https://github.com/<seu-usuario>/wizard-resilience-hackathon.git
+git clone https://github.com/<uvsanto>/wizard-resilience-hackathon.git
 cd wizard-resilience-hackathon
 
 # 1) Emulador AWS local (Floci) — sem custo e sem credenciais reais
