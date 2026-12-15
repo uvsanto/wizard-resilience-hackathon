@@ -1,0 +1,23 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfstate*.backup
+*.tfplan
+*.tfvars
+!terraform.tfvars.example
+terraform/disabled/
+*.backup
+*.backup-*
+
+# Segredos e credenciais
+.env
+.env.*
+.aws/
+*.pem
+
+# Artefatos
+*.zip
+node_modules/
+__pycache__/
+.DS_Store
