@@ -5,6 +5,229 @@
 Projeto desenvolvido em equipe para o Wizard Cloud Hackathon 2026, com foco em resiliência e continuidade operacional na AWS. A arquitetura aborda entrega na borda com Amazon CloudFront e Origin Group, armazenamento multi-região com Amazon S3, mitigação de tráfego abusivo com AWS WAF, ingestão e processamento desacoplados via Amazon API Gateway, Amazon SQS (com DLQ) e AWS Lambda, além de persistência em Amazon DynamoDB com Point-in-Time Recovery (PITR). O trabalho também contempla estratégias de failover e Disaster Recovery, testes de resiliência e análise de RTO/RPO, diferenciando evidências obtidas em ambiente de validação de premissas para produção.
 ---
 
+                               ┌─────────────────────┐
+                               │      Usuários       │
+                               │ Web / Mobile / API  │
+                               └──────────┬──────────┘
+                                          │
+                                          ▼
+                          ┌─────────────────────────────┐
+                          │      Amazon CloudFront      │
+                          │   CDN + Edge Locations      │
+                          └──────────┬──────────────────┘
+                                     │
+                      ┌──────────────┴──────────────┐
+                      │                             │
+                      ▼                             ▼
+            ┌─────────────────┐          ┌─────────────────┐
+            │   Origin Primária│ Failover │ Origin Secundária│
+            │   (Região A)     │─────────►│   (Região B)     │
+            └────────┬─────────┘          └────────┬─────────┘
+                     │                             │
+                     ▼                             ▼
+             ┌──────────────────────────────────────────┐
+             │        Amazon S3 Multi-Region            │
+             │ Replicação entre Regiões (CRR/SRR)       │
+             └──────────────────────────────────────────┘
+
+─────────────────────────────────────────────────────────────────
+
+                   Camada de Proteção e Entrada
+
+                     ┌────────────────────┐
+                     │      AWS WAF       │
+                     │ Rate Limit / ACL   │
+                     └─────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │ Amazon API Gateway  │
+                    └─────────┬───────────┘
+                              │
+                              ▼
+                    ┌─────────────────────┐
+                    │     Amazon SQS      │
+                    │  Fila Principal     │
+                    └─────────┬───────────┘
+                              │
+                    ┌─────────▼─────────┐
+                    │    AWS Lambda     │
+                    │ Processamento     │
+                    └─────────┬─────────┘
+                              │
+                              ▼
+                    ┌─────────────────────┐
+                    │ Amazon DynamoDB     │
+                    │    PITR Ativado     │
+                    └─────────────────────┘
+                              │
+                              ▼
+                     ┌──────────────────┐
+                     │ Backup / Restore │
+                     │ Point in Time    │
+                     └──────────────────┘
+
+─────────────────────────────────────────────────────────────────
+
+                     Tratamento de Falhas
+
+                    ┌──────────────────────┐
+                    │      AWS Lambda      │
+                    │ Processamento Falhou │
+                    └──────────┬───────────┘
+                               │
+                               ▼
+                    ┌──────────────────────┐
+                    │      SQS DLQ         │
+                    │ Dead Letter Queue    │
+                    └──────────────────────┘
+
+     Fluxo Operacional Completo
+1. Consumo de Conteúdo Estático
+Usuário
+   │
+   ▼
+CloudFront
+   │
+   ├─ Cache Hit
+   │      ▼
+   │   Entrega imediata
+   │
+   └─ Cache Miss
+          ▼
+  Origin Group
+     │
+     ├─ S3 Região Primária
+     │
+     └─ Falha
+            ▼
+       S3 Região Secundária
+
+Objetivo
+Baixa latência global.
+Alta disponibilidade.
+Failover automático entre regiões.
+
+2. Ingestão e Processamento Assíncrono
+   Cliente
+   │
+   ▼
+AWS WAF
+   │
+   ▼
+API Gateway
+   │
+   ▼
+SQS
+   │
+   ▼
+Lambda
+   │
+   ▼
+DynamoDB
+
+   Objetivo
+Absorver picos de requisições.
+Desacoplar produtores e consumidores.
+Evitar indisponibilidade em períodos de alta demanda.
+
+3. Fluxo de Recuperação de Falha
+Mensagem na SQS
+      │
+      ▼
+    Lambda
+      │
+   Erro?
+      │
+ ┌────┴────┐
+ │   Não   │
+ ▼         │
+Sucesso    │
+            │
+            ▼
+      Nova Tentativa
+            │
+       Limite Atingido
+            │
+            ▼
+          DLQ
+Objetivo
+Garantir rastreabilidade.
+Evitar perda de mensagens.
+Possibilitar reprocessamento controlado.
+4. Disaster Recovery
+Indisponibilidade Região A
+            │
+            ▼
+      CloudFront
+            │
+            ▼
+       Origin Group
+            │
+            ▼
+     Região B Assume
+ 
+            +
+ 
+DynamoDB PITR
+            │
+            ▼
+
+ Recuperação para
+ ponto específico
+ no tempo
+Objetivo
+Minimizar impacto operacional.
+Recuperação rápida de serviços.
+Preservação de dados críticos.
+Visão de Resiliência por Serviço
+Serviço	Função de Resiliência
+CloudFront	Distribuição global e cache
+Origin Group	Failover automático
+S3 Multi-Region	Alta durabilidade e disponibilidade
+AWS WAF	Proteção contra tráfego abusivo
+API Gateway	Entrada segura e escalável
+SQS	Desacoplamento de carga
+DLQ	Tratamento de falhas
+Lambda	Processamento serverless resiliente
+DynamoDB	Persistência altamente disponível
+PITR	Recuperação pontual dos dados
+               
+Fluxo executivo
+Usuário
+   ↓
+CloudFront
+   ↓
+Origin Group
+   ↓
+S3 Multi-Region
+
+OU
+
+Usuário
+   ↓
+WAF
+   ↓
+API Gateway
+   ↓
+SQS
+   ↓
+Lambda
+   ↓
+DynamoDB (PITR)
+
+Falhas
+   ↓
+DLQ
+
+Desastres
+   ↓
+Failover Regional
+   ↓
+Recuperação dos Dados
+
+
+
 ## 📌 Visão Geral
 
 Em campanhas promocionais e eventos de alta demanda, aplicações web ficam expostas a picos repentinos de acesso, tráfego abusivo e falhas regionais. Este projeto implementa uma arquitetura desacoplada e resiliente na AWS para manter a vitrine estática disponível e garantir a captação assíncrona de leads mesmo sob estresse ou indisponibilidade parcial.
@@ -219,8 +442,19 @@ Em campanhas promocionais e eventos de alta demanda, aplicações web ficam expo
 - Transparência Técnica: Infraestrutura Ativa vs. RoadmapPara manter rigor de engenharia entre o código auditado no repositório e a visão de evolução do produto, os componentes estão claramente delimitados:CamadaImplementado no Terraform AtivoIsolado em terraform/disabled/ ou Evolução FuturaBorda & EntregaCloudFront com Origin Group (failover automático em HTTP 5xx), OAC estrito, AWS WAFv2 (regras gerenciadas + rate-based limiting).Roteamento DNS multirregional avançado via Amazon Route 53 com health checks customizados.ArmazenamentoBuckets S3 privados (Public Access Block, versionamento, criptografia SSE) em sa-east-1 (Primário) e us-east-1 (DR).Replicação automatizada cross-region nativa (S3 CRR) via IAM replication role.Ingestão & ComputeAPI Gateway HTTP API + Lambdas Python 3.12 (Producer e Worker desacoplados).Orquestração de fluxos complexos via AWS Step Functions para enriquecimento de CRM.Mensageria & DadosAmazon SQS Standard com Dead-Letter Queue (DLQ) e Amazon DynamoDB On-Demand com Point-in-Time Recovery (PITR).DynamoDB Global Tables para replicação ativa-ativa multirregional de escrita.Segurança & FinOpsAmazon GuardDuty, IAM Least Privilege, CloudWatch Alarms + SNS, Cost Anomaly Detection e tagging padronizado.AWS Budgets (limite de referência de US$ 10) e experimentos automatizados via AWS FIS (isolados em terraform/disabled/).
 
 ---
+RTO (Recovery Time Objective): tempo máximo esperado para restabelecimento do serviço após um incidente.
 
-## 🧭 Como Penso Arquitetura
+RPO (Recovery Point Objective): quantidade máxima aceitável de dados que podem ser perdidos.
+
+Na solução proposta:
+
+Front-end distribuído por CloudFront com failover via Origin Group apresenta RTO inferior a 5 minutos e RPO próximo de zero, devido à replicação do conteúdo no Amazon S3.
+Camada de processamento desacoplada por API Gateway, SQS e Lambda reduz impactos operacionais e facilita recuperação.
+Persistência em DynamoDB com PITR permite recuperação granular dos dados, visando RTO inferior a 15 minutos e RPO limitado ao último ponto recuperável disponível.
+Os valores devem ser tratados como objetivos e evidências obtidas em ambiente de validação, não como garantias de produção, respeitando as premissas do desafio.
+
+
+## 🧭 Como a  Arquitetura foi pensada
 
 Antes de escolher qualquer serviço gerenciado, o processo de análise busca responder às decisões técnicas na seguinte ordem:
 
@@ -396,6 +630,108 @@ terraform apply tfplan
 
 Conferência e higiene antes do commit
 Antes de adicionar o README.md, garanta que não há arquivos de estado do Terraform (terraform.tfstate, terraform.tfstate.backup), planos locais (tfplan), segredos ou arquivos temporários soltos na árvore:
+
+resiliência e continuidade operacional-validado em laboratório (PoC)
+
+Nota:
+Premissas de Produção
+
+Os valores de RTO e RPO apresentados foram estimados a partir de testes em ambiente de validação de premissas (PoC). O atingimento desses objetivos em produção depende da implementação de práticas operacionais complementares, incluindo:
+
+Monitoramento e observabilidade contínuos;
+Testes recorrentes de failover e Disaster Recovery;
+Automação operacional e runbooks atualizados;
+Replicação efetivamente configurada entre regiões;
+Controles de segurança e governança;
+Capacidade adequada dos serviços para a carga produtiva.
+
+Nota de Governança
+Importante: Os resultados demonstrados representam evidências obtidas em ambiente controlado de validação técnica. Em ambiente produtivo, os indicadores de continuidade operacional devem ser formalmente medidos, monitorados e revisados periodicamente de acordo com os requisitos de negócio e acordos de nível de serviço (SLAs).
+
+Controles de Segurança Detalhados para Explicar na Apresentação
+Camada	Controle	Objetivo
+Borda	AWS WAF	Bloqueio de bots, ataques web e rate limit
+Borda	AWS Shield Standard	Mitigação automática contra DDoS
+Acesso	IAM Least Privilege	Acesso mínimo necessário
+Dados	AWS KMS	Criptografia em repouso
+API	API Gateway Authorizer	Autenticação e autorização
+Segredos	Secrets Manager	Armazenamento seguro de credenciais
+Auditoria	CloudTrail	Rastreabilidade das ações
+Conformidade	AWS Config	Detecção de desvios de configuração
+Detecção	GuardDuty	Identificação de ameaças
+Governança	Security Hub	Centralização de alertas de segurança
+Monitoramento	CloudWatch Alarms	Resposta rápida a incidentes
+S3	Block Public Access	Prevenção de exposição indevida
+DynamoDB	PITR	Recuperação contra exclusões acidentais
+SQS	DLQ	Preservação de mensagens com erro
+Nota de Segurança para Produção
+
+Premissas para ambiente produtivo
+
+Criptografia habilitada em trânsito (TLS 1.2+) e em repouso (AWS KMS).
+Políticas IAM baseadas no princípio de menor privilégio.
+Buckets S3 com Block Public Access habilitado.
+Logs de auditoria centralizados via CloudTrail e CloudWatch.
+Monitoramento contínuo por GuardDuty e Security Hub.
+Segredos e credenciais armazenados exclusivamente no Secrets Manager.
+Testes recorrentes de recuperação de desastre, failover e restauração de backups.
+Revisões periódicas de segurança, conformidade e resiliência operacional.
+
+Controles de Rede
+Segmentação
+Subnets públicas apenas para componentes expostos.
+Processamento executando em subnets privadas.
+Ausência de acesso direto da Internet para workloads internos.
+Security Groups
+
+Permitem apenas fluxos necessários:
+
+Origem	Destino	Porta
+API Gateway	Lambda	HTTPS
+Lambda	DynamoDB Endpoint	HTTPS
+Lambda	SQS Endpoint	HTTPS
+Lambda	Secrets Manager Endpoint	HTTPS
+Network ACLs
+Camada adicional de filtragem.
+Bloqueio explícito de tráfego não autorizado.
+Controle entre subnets.
+VPC Endpoints
+
+Evitam tráfego para internet pública ao acessar:
+
+Amazon S3
+DynamoDB
+SQS
+Secrets Manager
+CloudWatch
+
+Benefícios:
+
+Menor superfície de ataque.
+Menor dependência de NAT Gateway.
+Menor latência.
+Tráfego restrito à rede AWS.
+
+Produção (Premissas de Rede)
+✓ Multi-AZ habilitado
+✓ Subnets privadas para workloads
+✓ Security Groups restritivos
+✓ Network ACLs aplicadas
+✓ VPC Endpoints para serviços críticos
+✓ Criptografia TLS 1.2+
+✓ Logs de Fluxo (VPC Flow Logs)
+✓ Monitoramento via GuardDuty
+✓ Sem acesso SSH/RDP direto
+✓ Bastion Host ou Session Manager (quando necessário)
+
+Arquitetura Enterprise
+AWS Organizations
+ ├─ Security Account
+ ├─ Shared Services Account
+ ├─ Production Account
+ └─ DR Account
+
+
 
 Bash
 # Verificar status e arquivos modificados/não rastreados
